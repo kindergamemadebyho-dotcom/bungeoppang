@@ -36,6 +36,11 @@
       padding: 0;
     }
 
+    input {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
     body {
       font-family: 'Jua', sans-serif;
       background:
@@ -783,6 +788,25 @@
       color: #8c5a2b;
     }
 
+    .name-input {
+      width: 100%;
+      background: #fff;
+      border: 2.5px solid #dbb382;
+      border-radius: 14px;
+      padding: 8px 13px;
+      font-family: 'Jua', sans-serif;
+      font-size: 1.06rem;
+      color: #4a2e17;
+      outline: none;
+      box-shadow: inset 0 2px 4px rgba(115, 59, 18, 0.1);
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+
+    .name-input:focus {
+      border-color: #ff9800;
+      box-shadow: 0 0 0 3px rgba(255, 190, 59, 0.35);
+    }
+
     .option-group {
       display: flex;
       gap: 7px;
@@ -830,7 +854,6 @@
       box-shadow: 0 2px 0 #bd3c2e;
     }
 
-    /* 거스름돈 계산 패널 스타일 */
     .change-summary {
       background: #fff4df;
       border: 2.5px solid #e6b878;
@@ -937,6 +960,50 @@
       gap: 8px;
       justify-content: center;
       flex-wrap: wrap;
+    }
+
+    .ranking-board {
+      margin: 10px auto 14px;
+      max-width: 470px;
+      text-align: left;
+      background: #fff;
+      border: 2.5px solid #e6b878;
+      border-radius: 18px;
+      padding: 10px 14px;
+    }
+
+    .ranking-title {
+      font-size: 1.02rem;
+      color: #5c3614;
+      margin-bottom: 8px;
+      text-align: center;
+    }
+
+    .ranking-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 9px;
+      border-radius: 10px;
+      margin-bottom: 4px;
+      font-size: 0.95rem;
+      gap: 8px;
+    }
+
+    .ranking-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .rank-main {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .rank-name {
+      color: #d9483b;
+      font-weight: bold;
     }
 
     .hidden { display: none !important; }
@@ -1076,6 +1143,14 @@
       <div class="setup-box">
         <div class="setup-row">
           <div class="setup-label">
+            <label for="playerNameInput">🧑‍🍳 사장님 이름 (순위표 기록용)</label>
+            <span class="setup-hint">비워두면 '꼬마 사장님'으로 기록돼요</span>
+          </div>
+          <input type="text" id="playerNameInput" class="name-input" maxlength="10" placeholder="예: 김민준 (최대 10글자)" autocomplete="off" />
+        </div>
+
+        <div class="setup-row">
+          <div class="setup-label">
             <span>🥢 사용할 속재료 선택</span>
             <span class="setup-hint" id="flavorCountHint">2개 선택됨 (최소 1개)</span>
           </div>
@@ -1179,17 +1254,23 @@
     </div>
   </div>
 
-  <!-- 게임 종료 모달 -->
+  <!-- 게임 종료 & 내 컴퓨터 순위표 모달 -->
   <div class="modal-screen hidden" id="endModal">
     <div class="modal-panel">
       <div style="font-size: 3.3rem; margin-bottom: 6px;">🎊🐟</div>
       <h2>오늘 장사 마감!</h2>
       <p class="modal-sub" id="endResult">최종 점수: 0점</p>
-      <div id="recordNote" style="margin-bottom:12px;font-size:1.2rem;color:#d9483b"></div>
+      <div id="recordNote" style="margin-bottom:10px;font-size:1.2rem;color:#d9483b"></div>
+
+      <div class="ranking-board">
+        <div class="ranking-title">🏅 내 컴퓨터 순위표 (TOP 5)</div>
+        <div id="rankingBoard"></div>
+      </div>
+
       <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
         <button type="button" class="play-btn" onclick="startGame()">같은 설정으로 한 번 더! 🔄</button>
         <button type="button" class="hud-btn" style="font-size:1.05rem;padding:10px 14px" onclick="openSetupModal()">⚙️ 설정 바꾸기</button>
-        <button type="button" class="hud-btn" style="font-size:1.05rem;padding:10px 14px" onclick="shareResult()">📤 점수 공유</button>
+        <button type="button" class="hud-btn" style="font-size:1.05rem;padding:10px 14px" onclick="clearRankings()">🗑️ 순위 초기화</button>
       </div>
     </div>
   </div>
@@ -1213,13 +1294,25 @@
     };
     const ALL_FLAVORS = Object.keys(FLAVORS);
     const UNIT_PRICE = 100;
+    const RANKING_KEY = 'bungeo_rankings';
+    const PLAYER_NAME_KEY = 'bungeo_player_name';
+    const MAX_RANKS = 5;
 
-    // 초당 진행률(% / sec) 기반으로 계산
     const DIFF_PRESETS = {
       easy:   { label: '여유로움', bakeFront: 20, bakeBack: 21, flipWait: 8.5, doneWait: 7.0, patienceDrain: 1.4, rampStep: 3 },
       normal: { label: '보통',     bakeFront: 26, bakeBack: 28, flipWait: 11.5, doneWait: 9.5, patienceDrain: 1.9, rampStep: 5 },
       hard:   { label: '바쁨',     bakeFront: 34, bakeBack: 36, flipWait: 14.5, doneWait: 12.0, patienceDrain: 2.6, rampStep: 7 }
     };
+
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, ch => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[ch]));
+    }
 
     function createAnimalSVG(kind, mood = 'normal') {
       const palettes = {
@@ -1358,6 +1451,7 @@
       { kind: 'chick', say: '삐약! 맛있겠다!' }
     ];
 
+    let playerName = '꼬마 사장님';
     let selectedFlavors = ['redbean', 'custard'];
     let changeModeOn = false;
     let selectedDiff = 'normal';
@@ -1377,9 +1471,27 @@
     let slots = [null, null, null];
     let cellDOM = [];
 
-    // 거스름돈 계산 상태
     let pendingChangeSlot = null;
     let pickedCoins = [];
+
+    try {
+      const savedName = localStorage.getItem(PLAYER_NAME_KEY);
+      if (savedName) {
+        playerName = savedName;
+        const nameEl = document.getElementById('playerNameInput');
+        if (nameEl) nameEl.value = savedName;
+      }
+    } catch (e) {}
+
+    function resolvePlayerName() {
+      const inputEl = document.getElementById('playerNameInput');
+      const raw = inputEl ? inputEl.value.trim().slice(0, 10) : '';
+      playerName = raw || '꼬마 사장님';
+      try {
+        localStorage.setItem(PLAYER_NAME_KEY, raw);
+      } catch (e) {}
+      return playerName;
+    }
 
     function makeEmptyMold() {
       return { state: 'empty', flavor: null, progress: 0, flipping: false };
@@ -1502,9 +1614,6 @@
       }
     }
 
-    // =========================================================================
-    // 통통 튀는 BGM 엔진 (Web Audio API)
-    // =========================================================================
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     let actx = null;
     let bgmOn = true;
@@ -2243,7 +2352,6 @@
       }
 
       const orderAmt = qty * UNIT_PRICE;
-      // 100원~400원 거스름돈이 나오도록 손님이 내는 돈 설정 (최대 500원)
       const extraCoins = 1 + Math.floor(Math.random() * 4);
       const paidAmount = Math.min(500, orderAmt + extraCoins * UNIT_PRICE);
 
@@ -2418,6 +2526,8 @@
     }
 
     async function startGame() {
+      resolvePlayerName();
+
       if (!selectedFlavors.length) {
         selectedFlavors = ['redbean'];
         updateFlavorUI();
@@ -2452,9 +2562,9 @@
 
       const flavorNames = selectedFlavors.map(k => FLAVORS[k].name).join('·');
       const modeTag = changeModeOn ? ' · 거스름돈 ON' : '';
-      setTip(`[${flavorNames} · ${DIFF_PRESETS[selectedDiff].label} · ${selectedMoldCount}구${modeTag} · 이탈 ${selectedLeaveLimit}명 마감] 영업 시작!`);
+      setTip(`[${playerName} 사장님 · ${flavorNames} · ${DIFF_PRESETS[selectedDiff].label} · ${selectedMoldCount}구${modeTag}] 영업 시작!`);
       refreshHUD();
-      speakLine('붕어빵 포장마차 문을 열었습니다!');
+      speakLine(`${playerName} 사장님, 붕어빵 포장마차 문을 열었습니다!`);
 
       await startBgm();
 
@@ -2473,12 +2583,12 @@
       stopBgm();
       document.getElementById('changeModal').classList.add('hidden');
       document.getElementById('endResult').innerHTML = `
-        돌아간 손님 <strong>${leftCustomers}명</strong>에 도달해 오늘 장사를 마쳤어요!<br>
+        <strong>${escapeHTML(playerName)}</strong> 사장님, 돌아간 손님 <strong>${leftCustomers}명</strong>에 도달해 장사를 마쳤어요!<br>
         완료한 주문: <strong>${servedTotal}팀</strong> · 최종 매출: <strong style="color:#d9483b; font-size:1.7rem;">${score}점</strong>
       `;
       recordResult();
       document.getElementById('endModal').classList.remove('hidden');
-      speakLine(`돌아간 손님이 ${leftCustomers}명이 되어 장사가 끝났어요! 점수는 ${score}점입니다.`);
+      speakLine(`돌아간 손님이 ${leftCustomers}명이 되어 장사가 끝났어요! ${playerName} 사장님의 점수는 ${score}점입니다.`);
     }
 
     document.getElementById('ttsToggle').addEventListener('click', (e) => {
@@ -2617,6 +2727,7 @@
     });
 
     document.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       if (pendingChangeSlot !== null) return;
       if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') return togglePause();
       const n = parseInt(e.key, 10);
@@ -2638,24 +2749,96 @@
       });
     }
 
-    function recordResult() {
-      let note = `이번 점수 ${score}점`;
-      if (score > best) {
-        best = score;
-        note = `🎉 새 최고 기록! ${score}점`;
-        try { localStorage.setItem('bungeo_best', best); } catch (e) {}
-      } else {
-        note += ` · 🏆 최고 ${best}점`;
+    function loadRankings() {
+      try {
+        const raw = localStorage.getItem(RANKING_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        return [];
       }
-      document.getElementById('recordNote').textContent = note;
+    }
+
+    function saveRankings(list) {
+      try {
+        localStorage.setItem(RANKING_KEY, JSON.stringify(list));
+      } catch (e) {}
+    }
+
+    function renderRankings(highlightId = null) {
+      const board = document.getElementById('rankingBoard');
+      if (!board) return;
+      const list = loadRankings();
+
+      if (!list.length) {
+        board.innerHTML = '<div style="text-align:center;color:#7c532c;padding:6px 0;">아직 저장된 순위 기록이 없어요.</div>';
+        return;
+      }
+
+      const medals = ['🥇', '🥈', '🥉', '4위', '5위'];
+      board.innerHTML = list.map((item, idx) => {
+        const badge = medals[idx] || `${idx + 1}위`;
+        const isCurrent = highlightId && item.id === highlightId;
+        const displayName = escapeHTML(item.name || '꼬마 사장님');
+        const diffLabel = DIFF_PRESETS[item.diff]?.label || item.diff || '보통';
+        const moldLabel = item.molds ? `${item.molds}구` : '4구';
+        const servedLabel = `${item.served || 0}팀`;
+        const bgColor = isCurrent ? '#fff0ba' : (idx % 2 === 0 ? '#fffaf0' : '#ffffff');
+        const borderStyle = isCurrent ? 'border:2px solid #e6a82e;' : 'border:1px solid #f0dec2;';
+
+        return `
+          <div class="ranking-row" style="background:${bgColor};${borderStyle}">
+            <div class="rank-main">
+              <strong>${badge}</strong>
+              <span class="rank-name">${displayName}</span>
+              <span>· ${item.score}점</span>
+              <small style="color:#7c532c;">(${diffLabel} · ${moldLabel} · ${servedLabel})</small>
+            </div>
+            <span style="font-size:0.78rem;color:#8c6846;white-space:nowrap;">${item.dateLabel || ''}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function recordResult() {
+      const now = new Date();
+      const dateLabel = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const entry = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        name: playerName,
+        score,
+        served: servedTotal,
+        diff: selectedDiff,
+        molds: selectedMoldCount,
+        dateLabel
+      };
+
+      const prevBest = best;
+      const list = loadRankings();
+      list.push(entry);
+      list.sort((a, b) => b.score - a.score || b.served - a.served);
+      const trimmed = list.slice(0, MAX_RANKS);
+      saveRankings(trimmed);
+
+      best = trimmed.length ? Math.max(prevBest, trimmed[0].score) : Math.max(prevBest, score);
+      try { localStorage.setItem('bungeo_best', best); } catch (e) {}
       document.getElementById('bestVal').textContent = best;
+
+      const isRanked = trimmed.some(x => x.id === entry.id);
+      const isNewBest = score > prevBest && score > 0;
+      document.getElementById('recordNote').textContent = isNewBest
+        ? `🎉 ${playerName} 사장님 새 최고 기록! ${score}점`
+        : isRanked
+          ? `📌 TOP 5 진입! ${playerName} 사장님 ${score}점 · 🏆 최고 ${best}점`
+          : `이번 점수 ${score}점 · 🏆 최고 ${best}점`;
+
+      renderRankings(isRanked ? entry.id : null);
       endCoach();
     }
 
-    function shareResult() {
-      const text = `🐟 붕어빵 포장마차에서 ${score}점! 손님 ${servedTotal}팀에게 팔았어요. 도전해 보세요!`;
-      if (navigator.share) navigator.share({ title: document.title, text, url: location.href }).catch(() => {});
-      else if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + location.href).then(() => setTip('점수를 복사했어요!')).catch(() => {});
+    function clearRankings() {
+      try { localStorage.removeItem(RANKING_KEY); } catch (e) {}
+      renderRankings();
     }
 
     function endCoach() {
